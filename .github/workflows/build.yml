@@ -1,0 +1,35 @@
+name: Build RetroPie RK322X
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publicar la imagen como pre-release"
+        required: true
+        default: true
+        type: boolean
+permissions:
+  contents: write
+concurrency:
+  group: retropie-rk322x-build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Build Armbian image
+        uses: armbian/build@main
+        with:
+          armbian_token: ${{ secrets.GITHUB_TOKEN }}
+          armbian_target: build
+          armbian_board: rk322x-box
+          armbian_kernel_branch: current
+          armbian_release: trixie
+          armbian_ui: minimal
+          armbian_runner_clean: "yes"
+          armbian_release_title: "RetroPie RK322X - Armbian base"
+          armbian_release_body: |
+            Imagen experimental para TV Box RK322X.
+            Debian 13 Trixie, Armbian current, minimal sin escritorio.
+            La compatibilidad depende de la revisión de placa y sus componentes.
+          armbian_release_prerelease: ${{ inputs.publish_release }}

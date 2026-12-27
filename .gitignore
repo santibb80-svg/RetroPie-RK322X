@@ -1,0 +1,1 @@
+*.img\n*.img.xz\n*.img.sha\n*.log\noutput/\nbuild/\n
