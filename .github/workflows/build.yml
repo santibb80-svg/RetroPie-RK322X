@@ -20,7 +20,7 @@ jobs:
       - name: Build Armbian image with RetroPie core integration
         uses: armbian/build@main
         with:
-          armbian_token: \${{ secrets.GITHUB_TOKEN }}
+          armbian_token: ${{ secrets.GITHUB_TOKEN }}
           armbian_target: build
           armbian_board: rk322x-box
           armbian_kernel_branch: current
@@ -34,4 +34,4 @@ jobs:
             Esta fase integra RetroArch, EmulationStation y el núcleo libretro FCEUmm.
             No activa aún el inicio automático: primero hay que validar HDMI, KMS/GLES y mandos.
             La compatibilidad depende de la revisión de placa y sus componentes.
-          armbian_release_prerelease: \${{ inputs.publish_release }}
+          armbian_release_prerelease: ${{ inputs.publish_release }}
