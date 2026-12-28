@@ -1,16 +1,16 @@
 #!/bin/bash
 set -Eeuo pipefail
 
-RELEASE="\${1:-unknown}"
-LINUXFAMILY="\${2:-unknown}"
-BOARD="\${3:-unknown}"
+RELEASE="${1:-unknown}"
+LINUXFAMILY="${2:-unknown}"
+BOARD="${3:-unknown}"
 
 log() { echo "[RetroPie-RK322X] $*"; }
 fail() { log "ERROR: $*"; exit 1; }
 trap 'rc=$?; log "ERROR: customization failed at line $LINENO (exit $rc)"; exit "$rc"' ERR
 
 export DEBIAN_FRONTEND=noninteractive
-log "Preparing \${BOARD} (\${RELEASE}, \${LINUXFAMILY})"
+log "Preparing ${BOARD} (${RELEASE}, ${LINUXFAMILY})"
 
 ARCH="$(dpkg --print-architecture)"
 [[ "$ARCH" == "armhf" ]] || fail "Expected Debian armhf userland, detected: $ARCH"
@@ -64,10 +64,10 @@ install -d -o retropie -g retropie \
 
 mkdir -p /etc/retropie-rk322x
 cat > /etc/retropie-rk322x/build-info <<EOF
-BOARD=\${BOARD}
-LINUXFAMILY=\${LINUXFAMILY}
-DEBIAN_RELEASE=\${RELEASE}
-DEBIAN_ARCH=\${ARCH}
+BOARD=${BOARD}
+LINUXFAMILY=${LINUXFAMILY}
+DEBIAN_RELEASE=${RELEASE}
+DEBIAN_ARCH=${ARCH}
 RETROPIE_SETUP=/opt/RetroPie-Setup
 RETROPIE_SETUP_COMMIT=$(git -C /opt/RetroPie-Setup rev-parse HEAD)
 RETROPIE_PROFILE=core-smoke-test
