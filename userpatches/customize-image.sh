@@ -1,28 +1,81 @@
 #!/bin/bash
-set -euo pipefail
-RELEASE="${1:-unknown}"
-LINUXFAMILY="${2:-unknown}"
-BOARD="${3:-unknown}"
-echo "[RetroPie-RK322X] Customizing ${BOARD} (${RELEASE})"
+set -Eeuo pipefail
+
+RELEASE="\${1:-unknown}"
+LINUXFAMILY="\${2:-unknown}"
+BOARD="\${3:-unknown}"
+
+log() { echo "[RetroPie-RK322X] $*"; }
+fail() { log "ERROR: $*"; exit 1; }
+trap 'rc=$?; log "ERROR: customization failed at line $LINENO (exit $rc)"; exit "$rc"' ERR
+
 export DEBIAN_FRONTEND=noninteractive
+log "Preparing \${BOARD} (\${RELEASE}, \${LINUXFAMILY})"
+
+ARCH="$(dpkg --print-architecture)"
+[[ "$ARCH" == "armhf" ]] || fail "Expected Debian armhf userland, detected: $ARCH"
+
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl wget git dialog openssh-server sudo joystick evtest alsa-utils xinit xserver-xorg xserver-xorg-video-fbdev libsdl2-2.0-0 python3 python3-pip unzip rsync
+apt-get install -y --no-install-recommends \
+  ca-certificates curl wget git dialog unzip xmlstarlet lsb-release \
+  openssh-server sudo joystick evtest alsa-utils \
+  build-essential cmake pkg-config \
+  libsdl2-dev libudev-dev libxkbcommon-dev libusb-1.0-0-dev \
+  libasound2-dev libfreeimage-dev libfreetype6-dev libcurl4-openssl-dev \
+  libboost-system-dev libboost-filesystem-dev libboost-date-time-dev libboost-locale-dev \
+  libeigen3-dev rapidjson-dev libvlc-dev libvlccore-dev vlc python3-sdl2 \
+  libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev mesa-utils
+
 if ! id retropie >/dev/null 2>&1; then
   useradd --create-home --shell /bin/bash retropie
 fi
-usermod -aG audio,video,input,plugdev,render retropie || true
+
+for group in audio video input plugdev render; do
+  getent group "$group" >/dev/null 2>&1 && usermod -aG "$group" retropie || true
+done
+
 systemctl enable ssh
-install -d -o retropie -g retropie /opt/RetroPie-Setup
-git clone --depth=1 https://github.com/RetroPie/RetroPie-Setup.git /opt/RetroPie-Setup
+
+if [[ ! -d /opt/RetroPie-Setup/.git ]]; then
+  rm -rf /opt/RetroPie-Setup
+  git clone --depth=1 https://github.com/RetroPie/RetroPie-Setup.git /opt/RetroPie-Setup
+fi
 chown -R retropie:retropie /opt/RetroPie-Setup
-install -d /etc/retropie-rk322x
+
+# RK322X uses a Cortex-A7 CPU. The Tinker platform profile supplies generic
+# Rockchip KMS/GLES build flags; override its CPU tuning for RK322X.
+run_retropie_module() {
+  local module="$1"
+  log "Installing RetroPie module: $module"
+  __user=retropie __group=retropie __platform=tinker \
+    __cpu_flags="-mcpu=cortex-a7 -mfpu=neon-vfpv4" __nodialog=1 \
+    /opt/RetroPie-Setup/retropie_packages.sh "$module"
+}
+
+# Stage 1 validates ARMHF compilation and KMS/GLES before adding many emulators.
+run_retropie_module retroarch
+run_retropie_module emulationstation
+run_retropie_module lr-fceumm
+
+install -d -o retropie -g retropie \
+  /home/retropie/RetroPie/roms/nes \
+  /home/retropie/RetroPie/BIOS \
+  /home/retropie/.config
+
+mkdir -p /etc/retropie-rk322x
 cat > /etc/retropie-rk322x/build-info <<EOF
-BOARD=${BOARD}
-LINUXFAMILY=${LINUXFAMILY}
-DEBIAN_RELEASE=${RELEASE}
+BOARD=\${BOARD}
+LINUXFAMILY=\${LINUXFAMILY}
+DEBIAN_RELEASE=\${RELEASE}
+DEBIAN_ARCH=\${ARCH}
 RETROPIE_SETUP=/opt/RetroPie-Setup
-PROFILE=experimental-bootstrap
+RETROPIE_SETUP_COMMIT=$(git -C /opt/RetroPie-Setup rev-parse HEAD)
+RETROPIE_PROFILE=core-smoke-test
+RETROPIE_PLATFORM_PROFILE=tinker-kms-gles-cortex-a7
 EOF
+
+chown -R retropie:retropie /home/retropie/RetroPie
 apt-get clean
 rm -rf /var/lib/apt/lists/*
-echo "[RetroPie-RK322X] Base customization complete"
+
+log "Core integration stage completed. Autostart remains disabled until display testing."
