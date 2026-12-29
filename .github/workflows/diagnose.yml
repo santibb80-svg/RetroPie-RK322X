@@ -1,0 +1,46 @@
+name: Diagnose RetroPie RK322X build
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Report runner resources
+        shell: bash
+        run: |
+          echo "=== CPU ==="
+          nproc
+          echo "=== MEMORY ==="
+          free -h
+          echo "=== DISK ==="
+          df -h .
+          echo "=== REPOSITORY ==="
+          git rev-parse --short HEAD
+          git status --short
+
+      - name: Validate customization script syntax
+        shell: bash
+        run: |
+          bash -n userpatches/customize-image.sh
+          echo "customize-image.sh: syntax OK"
+
+      - name: Check expected build configuration
+        shell: bash
+        run: |
+          test -f .github/workflows/build.yml
+          test -f userpatches/customize-image.sh
+          grep -q 'armbian_board: rk322x-box' .github/workflows/build.yml
+          grep -q 'armbian_release: trixie' .github/workflows/build.yml
+          echo "Required files and RK322X/Trixie settings: OK"
+
+      - name: Summarize
+        run: |
+          echo "Diagnostic completed. No Armbian image or kernel was built."
