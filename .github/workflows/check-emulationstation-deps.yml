@@ -1,0 +1,58 @@
+name: Check EmulationStation ARMHF dependencies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-dependencies:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 15
+    steps:
+      - name: Enable ARMHF package index
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          dpkg --add-architecture armhf
+          apt-get update
+
+      - name: Check Debian Trixie ARMHF development packages
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          packages=(
+            cmake
+            g++
+            pkg-config
+            libfreetype-dev
+            libfreeimage-dev
+            libsdl2-dev
+            libsdl2-mixer-dev
+            libcurl4-openssl-dev
+            libvlc-dev
+            rapidjson-dev
+            libasound2-dev
+            libgles-dev
+            libegl-dev
+          )
+
+          missing=0
+          for package in "${packages[@]}"; do
+            candidate="$(apt-cache policy "${package}:armhf" | awk '/Candidate:/ {print $2}')"
+            if [[ -z "$candidate" || "$candidate" == "(none)" ]]; then
+              echo "MISSING: ${package}:armhf"
+              missing=1
+            else
+              echo "AVAILABLE: ${package}:armhf ($candidate)"
+            fi
+          done
+
+          if [[ "$missing" -ne 0 ]]; then
+            echo "One or more ARMHF development packages are unavailable."
+            exit 1
+          fi
+
+          echo "All checked ARMHF package names have candidates in Debian Trixie."
