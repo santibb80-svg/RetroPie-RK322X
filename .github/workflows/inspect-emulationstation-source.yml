@@ -1,0 +1,36 @@
+name: Inspect EmulationStation source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install Git
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git
+
+      - name: Clone EmuELEC EmulationStation source
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git clone --branch EmuELEC --depth 1 https://github.com/EmuELEC/emuelec-emulationstation.git emulationstation
+          cd emulationstation
+          git submodule update --init --recursive
+          echo "=== SOURCE COMMIT ==="
+          git rev-parse HEAD
+          echo "=== SUBMODULE STATUS ==="
+          git submodule status
+          echo "=== CMAKE OPTIONS ==="
+          grep -nE 'option\\((GLES|GLES2|GL|ENABLE_EMUELEC|DISABLE_KODI|ENABLE_FILEMANAGER)' CMakeLists.txt || true
+          echo "=== SOURCE CHECKS ==="
+          test -f CMakeLists.txt
+          test -d es-app
+          test -d es-core
+          echo "EmulationStation source and submodules checked out successfully."
