@@ -24,7 +24,8 @@ apt-get install -y --no-install-recommends \
   libasound2-dev libfreeimage-dev libfreetype6-dev libcurl4-openssl-dev \
   libboost-system-dev libboost-filesystem-dev libboost-date-time-dev libboost-locale-dev \
   libeigen3-dev rapidjson-dev libvlc-dev libvlccore-dev vlc python3-sdl2 \
-  libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev mesa-utils
+  libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev mesa-utils \
+  retroarch retroarch-assets
 
 if ! id retropie >/dev/null 2>&1; then
   useradd --create-home --shell /bin/bash retropie
@@ -52,8 +53,8 @@ run_retropie_module() {
     /opt/RetroPie-Setup/retropie_packages.sh "$module"
 }
 
-# Stage 1 validates ARMHF compilation and KMS/GLES before adding many emulators.
-run_retropie_module retroarch
+# RetroArch is installed from Debian's prebuilt ARMHF packages to avoid a long source build.
+# EmulationStation and the selected libretro core are still built with RetroPie-Setup.
 run_retropie_module emulationstation
 run_retropie_module lr-fceumm
 
@@ -71,6 +72,7 @@ DEBIAN_ARCH=${ARCH}
 RETROPIE_SETUP=/opt/RetroPie-Setup
 RETROPIE_SETUP_COMMIT=$(git -C /opt/RetroPie-Setup rev-parse HEAD)
 RETROPIE_PROFILE=core-smoke-test
+RETROARCH_SOURCE=debian-trixie-armhf
 RETROPIE_PLATFORM_PROFILE=tinker-kms-gles-cortex-a7
 EOF
 
