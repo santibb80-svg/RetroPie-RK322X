@@ -19,7 +19,7 @@ jobs:
           dpkg --add-architecture armhf
           apt-get update
           apt-get install -y --no-install-recommends \
-            git cmake pkg-config crossbuild-essential-armhf \
+            ca-certificates git cmake pkg-config crossbuild-essential-armhf \
             libfreetype-dev:armhf libfreeimage-dev:armhf \
             libsdl2-dev:armhf libsdl2-mixer-dev:armhf \
             libcurl4-openssl-dev:armhf libvlc-dev:armhf \
