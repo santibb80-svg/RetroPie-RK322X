@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          packages=(
+          armhf_packages=(
             cmake
             g++
             pkg-config
@@ -33,14 +33,16 @@ jobs:
             libsdl2-mixer-dev
             libcurl4-openssl-dev
             libvlc-dev
-            rapidjson-dev
             libasound2-dev
             libgles-dev
             libegl-dev
           )
+          all_arch_packages=(
+            rapidjson-dev
+          )
 
           missing=0
-          for package in "${packages[@]}"; do
+          for package in "${armhf_packages[@]}"; do
             candidate="$(apt-cache policy "${package}:armhf" | awk '/Candidate:/ {print $2}')"
             if [[ -z "$candidate" || "$candidate" == "(none)" ]]; then
               echo "MISSING: ${package}:armhf"
@@ -50,9 +52,20 @@ jobs:
             fi
           done
 
+          for package in "${all_arch_packages[@]}"; do
+            candidate="$(apt-cache policy "$package" | awk '/Candidate:/ {print $2}')"
+            architecture="$(apt-cache show "$package" 2>/dev/null | awk '/^Architecture:/ {print $2; exit}')"
+            if [[ -z "$candidate" || "$candidate" == "(none)" || "$architecture" != "all" ]]; then
+              echo "MISSING/UNEXPECTED ARCHITECTURE: $package (candidate: ${candidate:-none}, architecture: ${architecture:-unknown})"
+              missing=1
+            else
+              echo "AVAILABLE: $package (Architecture: all, $candidate)"
+            fi
+          done
+
           if [[ "$missing" -ne 0 ]]; then
-            echo "One or more ARMHF development packages are unavailable."
+            echo "One or more required development packages are unavailable."
             exit 1
           fi
 
-          echo "All checked ARMHF package names have candidates in Debian Trixie."
+          echo "All checked Debian Trixie development packages are available for ARMHF builds."
