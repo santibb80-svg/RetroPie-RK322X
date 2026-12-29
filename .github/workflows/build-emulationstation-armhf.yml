@@ -51,13 +51,19 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p = Path("es-app/src/CloudSaves.cpp")
-          s = p.read_text()
+          lines = p.read_text().splitlines()
           marker = '#include "utils/Platform.h"'
-          if marker not in s:
+          if marker not in lines:
               raise SystemExit("CloudSaves.cpp layout changed; refusing to patch")
-          s = s.replace(marker, marker + '\\n\\n#ifndef _ENABLEEMUELEC\\nvoid guiSaveStateLoad(Window*, FileData*) {}\\n#else', 1)
-          s = s.rstrip() + '\\n\\n#endif // _ENABLEEMUELEC\\n'
-          p.write_text(s)
+          index = lines.index(marker) + 1
+          lines[index:index] = [
+              "",
+              "#ifndef _ENABLEEMUELEC",
+              "void guiSaveStateLoad(Window*, FileData*) {}",
+              "#else",
+          ]
+          lines.extend(["", "#endif // _ENABLEEMUELEC"])
+          p.write_text("\n".join(lines) + "\n")
           PY
           grep -n '_ENABLEEMUELEC\|guiSaveStateLoad' es-app/src/CloudSaves.cpp
 
