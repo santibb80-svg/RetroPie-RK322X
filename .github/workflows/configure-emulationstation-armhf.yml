@@ -1,0 +1,61 @@
+name: Configure EmulationStation for ARMHF
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  configure-armhf:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - name: Enable ARMHF packages and install cross-build dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          dpkg --add-architecture armhf
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git cmake pkg-config crossbuild-essential-armhf \
+            libfreetype-dev:armhf libfreeimage-dev:armhf \
+            libsdl2-dev:armhf libsdl2-mixer-dev:armhf \
+            libcurl4-openssl-dev:armhf libvlc-dev:armhf \
+            libasound2-dev:armhf libgles-dev:armhf libegl-dev:armhf \
+            rapidjson-dev libudev-dev:armhf
+
+      - name: Clone EmulationStation source
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git clone --branch EmuELEC --depth 1 https://github.com/EmuELEC/emuelec-emulationstation.git emulationstation
+          cd emulationstation
+          git submodule update --init --recursive
+
+      - name: Configure CMake for ARMHF without compiling
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cd emulationstation
+          export PKG_CONFIG_PATH=
+          export PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgconfig
+          export PKG_CONFIG_SYSROOT_DIR=/
+          cmake -S . -B build-armhf \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
+            -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
+            -DCMAKE_FIND_ROOT_PATH=/usr/arm-linux-gnueabihf \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+            -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
+            -DGLES=OFF -DGLES2=ON -DGL=OFF \
+            -DCEC=OFF \
+            -DENABLE_EMUELEC=OFF \
+            -DDISABLE_KODI=ON \
+            -DENABLE_FILEMANAGER=OFF \
+            -DUSE_SYSTEM_PUGIXML=OFF
+          echo "CMake configuration completed for ARMHF. No compilation was started."
