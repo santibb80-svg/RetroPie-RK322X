@@ -35,9 +35,12 @@ jobs:
           cd emulationstation
           git submodule update --init --recursive
 
-          # Debian's libintl declares ngettext() as returning char*.
-          # Match that declaration and preserve the original string selection.
-          sed -i 's/^const char\* ngettext(/char* ngettext(/' es-core/src/LocaleES.h es-core/src/LocaleES.cpp
+          # Debian libintl declares ngettext with C linkage and noexcept.
+          # Match that ABI for the fallback implementation used without HAVE_INTL.
+          sed -i 's/^char\* ngettext(/extern "C" char* ngettext(/' es-core/src/LocaleES.h
+          sed -i 's/^char\* ngettext(/extern "C" char* ngettext(/' es-core/src/LocaleES.cpp
+          sed -i 's/extern "C" char\* ngettext(\(.*\));/extern "C" char* ngettext(\1) noexcept;/' es-core/src/LocaleES.h
+          sed -i 's/extern "C" char\* ngettext(\(.*\))/extern "C" char* ngettext(\1) noexcept/' es-core/src/LocaleES.cpp
           sed -i 's/return msgid_plural;/return const_cast<char*>(msgid_plural);/' es-core/src/LocaleES.cpp
           sed -i 's/return msgid;/return const_cast<char*>(msgid);/' es-core/src/LocaleES.cpp
           grep -n 'ngettext\|const_cast<char' es-core/src/LocaleES.h es-core/src/LocaleES.cpp
