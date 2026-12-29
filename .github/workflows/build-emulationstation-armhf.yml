@@ -27,13 +27,21 @@ jobs:
             libasound2-dev:armhf libgles-dev:armhf libegl-dev:armhf \
             rapidjson-dev libudev-dev:armhf
 
-      - name: Clone EmulationStation source
+      - name: Clone EmulationStation source and apply Debian compatibility fix
         shell: bash
         run: |
           set -Eeuo pipefail
           git clone --branch EmuELEC --depth 1 https://github.com/EmuELEC/emuelec-emulationstation.git emulationstation
           cd emulationstation
           git submodule update --init --recursive
+
+          # Debian's libintl declares ngettext() as returning char*.
+          # Match that declaration and preserve the original string selection.
+          sed -i 's/^const char\* ngettext(/char* ngettext(/' es-core/src/LocaleES.h es-core/src/LocaleES.cpp
+          sed -i 's/return msgid_plural;/return const_cast<char*>(msgid_plural);/' es-core/src/LocaleES.cpp
+          sed -i 's/return msgid;/return const_cast<char*>(msgid);/' es-core/src/LocaleES.cpp
+          grep -n 'ngettext\|const_cast<char' es-core/src/LocaleES.h es-core/src/LocaleES.cpp
+
           echo "EMULATIONSTATION_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Configure CMake for ARMHF
@@ -66,8 +74,6 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          # Build the application target directly; the default "all" target
-          # also runs an optional games-database check whose script is absent.
           cmake --build emulationstation/build-armhf --target emulationstation --parallel 2
 
       - name: Verify ARMHF executable
