@@ -62,11 +62,13 @@ jobs:
             -DENABLE_FILEMANAGER=OFF \
             -DUSE_SYSTEM_PUGIXML=OFF
 
-      - name: Compile EmulationStation for ARMHF
+      - name: Compile EmulationStation executable only
         shell: bash
         run: |
           set -Eeuo pipefail
-          cmake --build emulationstation/build-armhf --parallel 2
+          # Build the application target directly; the default "all" target
+          # also runs an optional games-database check whose script is absent.
+          cmake --build emulationstation/build-armhf --target emulationstation --parallel 2
 
       - name: Verify ARMHF executable
         shell: bash
