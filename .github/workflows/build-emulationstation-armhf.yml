@@ -46,6 +46,21 @@ jobs:
           grep -q 'extern "C" char\* ngettext.*noexcept' es-core/src/LocaleES.h
           grep -q 'extern "C" char\* ngettext.*noexcept' es-core/src/LocaleES.cpp
 
+          # Cloud-save integration belongs to the EmuELEC build only.
+          # Keep its entry point as a harmless stub in the standalone build.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("es-app/src/CloudSaves.cpp")
+          s = p.read_text()
+          marker = '#include "utils/Platform.h"'
+          if marker not in s:
+              raise SystemExit("CloudSaves.cpp layout changed; refusing to patch")
+          s = s.replace(marker, marker + '\\n\\n#ifndef _ENABLEEMUELEC\\nvoid guiSaveStateLoad(Window*, FileData*) {}\\n#else', 1)
+          s = s.rstrip() + '\\n\\n#endif // _ENABLEEMUELEC\\n'
+          p.write_text(s)
+          PY
+          grep -n '_ENABLEEMUELEC\|guiSaveStateLoad' es-app/src/CloudSaves.cpp
+
           echo "EMULATIONSTATION_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Configure CMake for ARMHF
