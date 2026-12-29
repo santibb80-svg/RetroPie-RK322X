@@ -35,15 +35,16 @@ jobs:
           cd emulationstation
           git submodule update --init --recursive
 
-          # Debian libintl declares ngettext with C linkage and noexcept.
-          # Match that ABI for the fallback implementation used without HAVE_INTL.
-          sed -i 's/^char\* ngettext(/extern "C" char* ngettext(/' es-core/src/LocaleES.h
-          sed -i 's/^char\* ngettext(/extern "C" char* ngettext(/' es-core/src/LocaleES.cpp
+          # Upstream declares the fallback ngettext as const char* with C++ linkage.
+          # Debian libintl declares char* with C linkage and noexcept.
+          sed -i 's/^const char\* ngettext(/extern "C" char* ngettext(/' es-core/src/LocaleES.h es-core/src/LocaleES.cpp
           sed -i 's/extern "C" char\* ngettext(\(.*\));/extern "C" char* ngettext(\1) noexcept;/' es-core/src/LocaleES.h
           sed -i 's/extern "C" char\* ngettext(\(.*\))/extern "C" char* ngettext(\1) noexcept/' es-core/src/LocaleES.cpp
           sed -i 's/return msgid_plural;/return const_cast<char*>(msgid_plural);/' es-core/src/LocaleES.cpp
           sed -i 's/return msgid;/return const_cast<char*>(msgid);/' es-core/src/LocaleES.cpp
           grep -n 'ngettext\|const_cast<char' es-core/src/LocaleES.h es-core/src/LocaleES.cpp
+          grep -q 'extern "C" char\* ngettext.*noexcept' es-core/src/LocaleES.h
+          grep -q 'extern "C" char\* ngettext.*noexcept' es-core/src/LocaleES.cpp
 
           echo "EMULATIONSTATION_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
