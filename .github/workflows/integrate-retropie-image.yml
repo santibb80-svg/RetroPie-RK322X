@@ -73,6 +73,7 @@ jobs:
           LOOP=""
           cleanup() {
             set +e
+            if mountpoint -q "$MOUNT_DIR/var/cache/apt/archives"; then sudo umount -lf "$MOUNT_DIR/var/cache/apt/archives"; fi
             if mountpoint -q "$MOUNT_DIR/dev/pts"; then sudo umount -lf "$MOUNT_DIR/dev/pts"; fi
             if mountpoint -q "$MOUNT_DIR/dev"; then sudo umount -lf "$MOUNT_DIR/dev"; fi
             if mountpoint -q "$MOUNT_DIR/proc"; then sudo umount -lf "$MOUNT_DIR/proc"; fi
@@ -102,6 +103,10 @@ jobs:
           sudo mount --bind /dev/pts "$MOUNT_DIR/dev/pts"
           sudo mount -t proc proc "$MOUNT_DIR/proc"
           sudo mount -t sysfs sysfs "$MOUNT_DIR/sys"
+
+          # Keep downloaded .deb files on the runner disk, not in the small image filesystem.
+          mkdir -p "$RUNNER_TEMP/rk322x-apt-archives"
+          sudo mount --bind "$RUNNER_TEMP/rk322x-apt-archives" "$MOUNT_DIR/var/cache/apt/archives"
 
           # The base image may use a host-only systemd-resolved stub; provide
           # the runner's resolver temporarily for package installation.
@@ -174,6 +179,6 @@ jobs:
             output/*.sha256
           body: |
             Imagen derivada de la base Armbian 26.11.12 (la imagen base original no se modifica).
-            Incluye RetroArch, el core libretro FCEUmm y EmulationStation ARMHF.
+            Incluye RetroArch y EmulationStation ARMHF. No incluye todavía núcleos libretro.
             SSH habilitado. Inicio automático de EmulationStation desactivado hasta validar HDMI, GLES/KMS, mandos y audio.
             Imagen experimental; la compatibilidad depende de la revisión concreta de la placa RK322X.
