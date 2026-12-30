@@ -103,10 +103,16 @@ jobs:
           sudo mount -t proc proc "$MOUNT_DIR/proc"
           sudo mount -t sysfs sysfs "$MOUNT_DIR/sys"
 
+          # The base image may use a host-only systemd-resolved stub; provide
+          # the runner's resolver temporarily for package installation.
+          sudo cp -a "$MOUNT_DIR/etc/resolv.conf" "$RUNNER_TEMP/rk322x-resolv.conf.backup"
+          sudo rm -f "$MOUNT_DIR/etc/resolv.conf"
+          sudo cp /etc/resolv.conf "$MOUNT_DIR/etc/resolv.conf"
+
           sudo chroot "$MOUNT_DIR" /bin/bash -Eeuc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y --no-install-recommends               ca-certificates curl wget git dialog unzip xmlstarlet lsb-release               openssh-server sudo joystick evtest alsa-utils               retroarch retroarch-assets libretro-fceumm               libsdl2-2.0-0 libsdl2-mixer-2.0-0 libudev1 libfreetype6               libfreeimage3 libcurl4t64 libvlc5 libvlccore9               libasound2t64 libgles2 libegl1 libdrm2 libgbm1
+            apt-get install -y --no-install-recommends               ca-certificates curl wget git dialog unzip xmlstarlet lsb-release               openssh-server sudo joystick evtest alsa-utils               retroarch retroarch-assets               libsdl2-2.0-0 libsdl2-mixer-2.0-0 libudev1 libfreetype6               libfreeimage3 libcurl4t64 libvlc5 libvlccore9               libasound2t64 libgles2 libegl1 libdrm2 libgbm1
             if ! id retropie >/dev/null 2>&1; then
               useradd --create-home --shell /bin/bash retropie
             fi
@@ -121,13 +127,17 @@ jobs:
             DEBIAN_ARCH=armhf
             EMULATIONSTATION=/usr/local/bin/emulationstation
             RETROARCH_SOURCE=debian-trixie-armhf
-            LIBRETRO_CORE=libretro-fceumm
+            LIBRETRO_CORE=not-installed
             AUTOSTART=disabled
             EOF
             systemctl enable ssh
             apt-get clean
             rm -rf /var/lib/apt/lists/*
           '
+
+          # Restore the image resolver configuration; do not retain runner DNS.
+          sudo rm -f "$MOUNT_DIR/etc/resolv.conf"
+          sudo cp -a "$RUNNER_TEMP/rk322x-resolv.conf.backup" "$MOUNT_DIR/etc/resolv.conf"
 
           # Do not enable EmulationStation autostart before hardware validation.
           sudo sync
