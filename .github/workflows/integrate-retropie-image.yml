@@ -148,15 +148,15 @@ jobs:
               /home/retropie/.config/retroarch \
               /home/retropie/.emulationstation
             install -d /etc/retropie-rk322x
-            cat > /etc/retropie-rk322x/build-info <<EOF
-            BASE_RELEASE=26.11.12
-            DEBIAN_RELEASE=trixie
-            DEBIAN_ARCH=armhf
-            EMULATIONSTATION=/usr/local/bin/emulationstation
-            RETROARCH_SOURCE=debian-trixie-armhf
-            LIBRETRO_CORE=not-installed
-            AUTOSTART=disabled
-            EOF
+            printf '%s\n' \
+              'BASE_RELEASE=26.11.12' \
+              'DEBIAN_RELEASE=trixie' \
+              'DEBIAN_ARCH=armhf' \
+              'EMULATIONSTATION=/usr/local/bin/emulationstation' \
+              'RETROARCH_SOURCE=debian-trixie-armhf' \
+              'LIBRETRO_CORE=not-installed' \
+              'AUTOSTART=disabled' \
+              > /etc/retropie-rk322x/build-info
             systemctl enable ssh
             apt-get clean
             rm -rf /var/lib/apt/lists/*
@@ -175,7 +175,7 @@ jobs:
           sudo losetup -d "$LOOP"
           LOOP=""
 
-          xz -T0 -zk "$IMAGE"
+          xz -T0 -zkf "$IMAGE"
           sha256sum "$IMAGE.xz" | tee "$IMAGE.xz.sha256"
           mkdir -p output
           mv "$IMAGE.xz" "$IMAGE.xz.sha256" output/
