@@ -30,7 +30,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends             xz-utils qemu-user-static binfmt-support e2fsprogs util-linux
+          sudo apt-get install -y --no-install-recommends xz-utils qemu-user-binfmt binfmt-support e2fsprogs util-linux
+          sudo update-binfmts --enable qemu-arm
+          sudo update-binfmts --display qemu-arm
 
       - name: Download and verify the unchanged Armbian base image
         shell: bash
@@ -92,7 +94,6 @@ jobs:
           sudo e2fsck -pf "$ROOT_PART" || true
           sudo mount "$ROOT_PART" "$MOUNT_DIR"
 
-          sudo install -D -m 0755 /usr/bin/qemu-arm-static "$MOUNT_DIR/usr/bin/qemu-arm-static"
           sudo install -D -m 0755 emulationstation-artifact/emulationstation "$MOUNT_DIR/usr/local/bin/emulationstation"
           sudo install -D -m 0644 emulationstation-artifact/build-info.txt "$MOUNT_DIR/usr/share/doc/emulationstation-rk322x/build-info.txt"
 
@@ -128,7 +129,6 @@ jobs:
           '
 
           # Do not enable EmulationStation autostart before hardware validation.
-          sudo rm -f "$MOUNT_DIR/usr/bin/qemu-arm-static"
           sudo sync
           sudo umount "$MOUNT_DIR/dev/pts"
           sudo umount "$MOUNT_DIR/dev"
