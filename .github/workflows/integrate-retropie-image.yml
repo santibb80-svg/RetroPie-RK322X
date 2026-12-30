@@ -30,7 +30,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xz-utils qemu-user-binfmt binfmt-support e2fsprogs util-linux
+          sudo apt-get install -y --no-install-recommends xz-utils qemu-user-binfmt binfmt-support e2fsprogs util-linux cloud-guest-utils
           echo "Registered ARM binfmt handlers:"
           ls -la /proc/sys/fs/binfmt_misc/ || true
           if [ -e /proc/sys/fs/binfmt_misc/qemu-arm ]; then cat /proc/sys/fs/binfmt_misc/qemu-arm; fi
@@ -83,18 +83,33 @@ jobs:
           }
           trap cleanup EXIT
 
+          # Enlarge only this working copy, leaving the published base image untouched.
+          truncate -s +4G "$IMAGE"
           mkdir -p "$MOUNT_DIR"
           LOOP="$(sudo losetup --find --show --partscan "$IMAGE")"
           sudo udevadm settle
           ROOT_PART=""
+          ROOT_PART_NUM=""
           for part in "${LOOP}"p*; do
             [ -b "$part" ] || continue
             TYPE="$(sudo blkid -s TYPE -o value "$part" || true)"
-            if [ "$TYPE" = "ext4" ]; then ROOT_PART="$part"; break; fi
+            if [ "$TYPE" = "ext4" ]; then
+              ROOT_PART="$part"
+              ROOT_PART_NUM="${part##*p}"
+              break
+            fi
           done
           test -n "$ROOT_PART" || { echo "No ext4 root filesystem found in base image"; exit 1; }
+
+          # Grow the root partition into the newly added 4 GiB, then grow ext4.
+          sudo growpart "$LOOP" "$ROOT_PART_NUM"
+          sudo partprobe "$LOOP"
+          sudo udevadm settle
+          ROOT_PART="${LOOP}p${ROOT_PART_NUM}"
           sudo e2fsck -pf "$ROOT_PART" || true
+          sudo resize2fs "$ROOT_PART"
           sudo mount "$ROOT_PART" "$MOUNT_DIR"
+          df -h "$MOUNT_DIR"
 
           sudo install -D -m 0755 emulationstation-artifact/emulationstation "$MOUNT_DIR/usr/local/bin/emulationstation"
           sudo install -D -m 0644 emulationstation-artifact/build-info.txt "$MOUNT_DIR/usr/share/doc/emulationstation-rk322x/build-info.txt"
@@ -104,12 +119,9 @@ jobs:
           sudo mount -t proc proc "$MOUNT_DIR/proc"
           sudo mount -t sysfs sysfs "$MOUNT_DIR/sys"
 
-          # Keep downloaded .deb files on the runner disk, not in the small image filesystem.
           mkdir -p "$RUNNER_TEMP/rk322x-apt-archives"
           sudo mount --bind "$RUNNER_TEMP/rk322x-apt-archives" "$MOUNT_DIR/var/cache/apt/archives"
 
-          # The base image may use a host-only systemd-resolved stub; provide
-          # the runner's resolver temporarily for package installation.
           sudo cp -a "$MOUNT_DIR/etc/resolv.conf" "$RUNNER_TEMP/rk322x-resolv.conf.backup"
           sudo rm -f "$MOUNT_DIR/etc/resolv.conf"
           sudo cp /etc/resolv.conf "$MOUNT_DIR/etc/resolv.conf"
@@ -117,14 +129,24 @@ jobs:
           sudo chroot "$MOUNT_DIR" /bin/bash -Eeuc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y --no-install-recommends               ca-certificates curl wget git dialog unzip xmlstarlet lsb-release               openssh-server sudo joystick evtest alsa-utils               retroarch retroarch-assets               libsdl2-2.0-0 libsdl2-mixer-2.0-0 libudev1 libfreetype6               libfreeimage3 libcurl4t64 libvlc5 libvlccore9               libasound2t64 libgles2 libegl1 libdrm2 libgbm1
+            apt-get install -y --no-install-recommends \
+              ca-certificates curl wget git dialog unzip xmlstarlet lsb-release \
+              openssh-server sudo joystick evtest alsa-utils \
+              retroarch retroarch-assets \
+              libsdl2-2.0-0 libsdl2-mixer-2.0-0 libudev1 libfreetype6 \
+              libfreeimage3 libcurl4t64 libvlc5 libvlccore9 \
+              libasound2t64 libgles2 libegl1 libdrm2 libgbm1
             if ! id retropie >/dev/null 2>&1; then
               useradd --create-home --shell /bin/bash retropie
             fi
             for group in audio video input plugdev render; do
               getent group "$group" >/dev/null 2>&1 && usermod -aG "$group" retropie || true
             done
-            install -d -o retropie -g retropie               /home/retropie/RetroPie/roms/nes               /home/retropie/RetroPie/BIOS               /home/retropie/.config/retroarch               /home/retropie/.emulationstation
+            install -d -o retropie -g retropie \
+              /home/retropie/RetroPie/roms/nes \
+              /home/retropie/RetroPie/BIOS \
+              /home/retropie/.config/retroarch \
+              /home/retropie/.emulationstation
             install -d /etc/retropie-rk322x
             cat > /etc/retropie-rk322x/build-info <<EOF
             BASE_RELEASE=26.11.12
@@ -140,12 +162,11 @@ jobs:
             rm -rf /var/lib/apt/lists/*
           '
 
-          # Restore the image resolver configuration; do not retain runner DNS.
           sudo rm -f "$MOUNT_DIR/etc/resolv.conf"
           sudo cp -a "$RUNNER_TEMP/rk322x-resolv.conf.backup" "$MOUNT_DIR/etc/resolv.conf"
 
-          # Do not enable EmulationStation autostart before hardware validation.
           sudo sync
+          sudo umount "$MOUNT_DIR/var/cache/apt/archives"
           sudo umount "$MOUNT_DIR/dev/pts"
           sudo umount "$MOUNT_DIR/dev"
           sudo umount "$MOUNT_DIR/proc"
