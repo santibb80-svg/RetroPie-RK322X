@@ -114,11 +114,11 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          test -x emulationstation/build-armhf/emulationstation
-          file emulationstation/build-armhf/emulationstation
-          arm-linux-gnueabihf-readelf -h emulationstation/build-armhf/emulationstation
-          arm-linux-gnueabihf-readelf -h emulationstation/build-armhf/emulationstation | grep -Eq 'Machine:.*ARM'
-          install -D emulationstation/build-armhf/emulationstation artifact/emulationstation
+          test -x emulationstation/emulationstation
+          file emulationstation/emulationstation
+          arm-linux-gnueabihf-readelf -h emulationstation/emulationstation
+          arm-linux-gnueabihf-readelf -h emulationstation/emulationstation | grep -Eq 'Machine:.*ARM'
+          install -D emulationstation/emulationstation artifact/emulationstation
           printf 'Source commit: %s\n' "$EMULATIONSTATION_COMMIT" > artifact/build-info.txt
           printf 'Target: Debian Trixie ARMHF (32-bit ARM)\n' >> artifact/build-info.txt
           printf 'Graphics: OpenGL ES 2\n' >> artifact/build-info.txt
