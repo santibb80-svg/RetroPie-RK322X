@@ -31,8 +31,9 @@ jobs:
           set -Eeuo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xz-utils qemu-user-binfmt binfmt-support e2fsprogs util-linux
-          sudo update-binfmts --enable qemu-arm
-          sudo update-binfmts --display qemu-arm
+          echo "Registered ARM binfmt handlers:"
+          ls -la /proc/sys/fs/binfmt_misc/ || true
+          if [ -e /proc/sys/fs/binfmt_misc/qemu-arm ]; then cat /proc/sys/fs/binfmt_misc/qemu-arm; fi
 
       - name: Download and verify the unchanged Armbian base image
         shell: bash
