@@ -1,0 +1,168 @@
+name: Integrate RetroPie into Armbian base image
+
+on:
+  workflow_dispatch:
+    inputs:
+      emulationstation_run_id:
+        description: "Successful EmulationStation ARMHF workflow run ID"
+        required: true
+        default: "52681939816"
+      publish_release:
+        description: "Publish the integrated image as a pre-release"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: retropie-rk322x-image-integration
+  cancel-in-progress: false
+
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Install image tools and ARM emulation
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends             xz-utils qemu-user-static binfmt-support e2fsprogs util-linux
+
+      - name: Download and verify the unchanged Armbian base image
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          IMAGE_XZ="Armbian-unofficial_26.11.12_Rk322x-box_trixie_current_7.3.11_minimal.img.xz"
+          BASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/26.11.12"
+          curl -fL --retry 5 --retry-delay 3 "$BASE_URL/$IMAGE_XZ" -o "$IMAGE_XZ"
+          echo "db7a7a53eda5a4d3f94057396175b5b7553dc692b7928745cb44bb3ba300169f  $IMAGE_XZ" | sha256sum -c -
+          xz -T0 -dk "$IMAGE_XZ"
+          echo "IMAGE_PATH=$PWD/${IMAGE_XZ%.xz}" >> "$GITHUB_ENV"
+
+      - name: Download the previously compiled EmulationStation ARMHF artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: emulationstation-armhf
+          path: emulationstation-artifact
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.emulationstation_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify the ARMHF executable
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -s emulationstation-artifact/emulationstation
+          file emulationstation-artifact/emulationstation
+          readelf -h emulationstation-artifact/emulationstation | grep -Eq 'Machine:.*ARM'
+          test -s emulationstation-artifact/build-info.txt
+
+      - name: Integrate RetroArch and EmulationStation into a derived image
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          IMAGE="$IMAGE_PATH"
+          MOUNT_DIR="$RUNNER_TEMP/rk322x-root"
+          LOOP=""
+          cleanup() {
+            set +e
+            if mountpoint -q "$MOUNT_DIR/dev/pts"; then sudo umount -lf "$MOUNT_DIR/dev/pts"; fi
+            if mountpoint -q "$MOUNT_DIR/dev"; then sudo umount -lf "$MOUNT_DIR/dev"; fi
+            if mountpoint -q "$MOUNT_DIR/proc"; then sudo umount -lf "$MOUNT_DIR/proc"; fi
+            if mountpoint -q "$MOUNT_DIR/sys"; then sudo umount -lf "$MOUNT_DIR/sys"; fi
+            if mountpoint -q "$MOUNT_DIR"; then sudo umount -lf "$MOUNT_DIR"; fi
+            if [ -n "$LOOP" ]; then sudo losetup -d "$LOOP"; fi
+          }
+          trap cleanup EXIT
+
+          mkdir -p "$MOUNT_DIR"
+          LOOP="$(sudo losetup --find --show --partscan "$IMAGE")"
+          sudo udevadm settle
+          ROOT_PART=""
+          for part in "${LOOP}"p*; do
+            [ -b "$part" ] || continue
+            TYPE="$(sudo blkid -s TYPE -o value "$part" || true)"
+            if [ "$TYPE" = "ext4" ]; then ROOT_PART="$part"; break; fi
+          done
+          test -n "$ROOT_PART" || { echo "No ext4 root filesystem found in base image"; exit 1; }
+          sudo e2fsck -pf "$ROOT_PART" || true
+          sudo mount "$ROOT_PART" "$MOUNT_DIR"
+
+          sudo install -D -m 0755 /usr/bin/qemu-arm-static "$MOUNT_DIR/usr/bin/qemu-arm-static"
+          sudo install -D -m 0755 emulationstation-artifact/emulationstation "$MOUNT_DIR/usr/local/bin/emulationstation"
+          sudo install -D -m 0644 emulationstation-artifact/build-info.txt "$MOUNT_DIR/usr/share/doc/emulationstation-rk322x/build-info.txt"
+
+          sudo mount --bind /dev "$MOUNT_DIR/dev"
+          sudo mount --bind /dev/pts "$MOUNT_DIR/dev/pts"
+          sudo mount -t proc proc "$MOUNT_DIR/proc"
+          sudo mount -t sysfs sysfs "$MOUNT_DIR/sys"
+
+          sudo chroot "$MOUNT_DIR" /bin/bash -Eeuc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends               ca-certificates curl wget git dialog unzip xmlstarlet lsb-release               openssh-server sudo joystick evtest alsa-utils               retroarch retroarch-assets libretro-fceumm               libsdl2-2.0-0 libsdl2-mixer-2.0-0 libudev1 libfreetype6               libfreeimage3 libcurl4t64 libvlc5 libvlccore9               libasound2t64 libgles2 libegl1 libdrm2 libgbm1
+            if ! id retropie >/dev/null 2>&1; then
+              useradd --create-home --shell /bin/bash retropie
+            fi
+            for group in audio video input plugdev render; do
+              getent group "$group" >/dev/null 2>&1 && usermod -aG "$group" retropie || true
+            done
+            install -d -o retropie -g retropie               /home/retropie/RetroPie/roms/nes               /home/retropie/RetroPie/BIOS               /home/retropie/.config/retroarch               /home/retropie/.emulationstation
+            install -d /etc/retropie-rk322x
+            cat > /etc/retropie-rk322x/build-info <<EOF
+            BASE_RELEASE=26.11.12
+            DEBIAN_RELEASE=trixie
+            DEBIAN_ARCH=armhf
+            EMULATIONSTATION=/usr/local/bin/emulationstation
+            RETROARCH_SOURCE=debian-trixie-armhf
+            LIBRETRO_CORE=libretro-fceumm
+            AUTOSTART=disabled
+            EOF
+            systemctl enable ssh
+            apt-get clean
+            rm -rf /var/lib/apt/lists/*
+          '
+
+          # Do not enable EmulationStation autostart before hardware validation.
+          sudo rm -f "$MOUNT_DIR/usr/bin/qemu-arm-static"
+          sudo sync
+          sudo umount "$MOUNT_DIR/dev/pts"
+          sudo umount "$MOUNT_DIR/dev"
+          sudo umount "$MOUNT_DIR/proc"
+          sudo umount "$MOUNT_DIR/sys"
+          sudo umount "$MOUNT_DIR"
+          sudo losetup -d "$LOOP"
+          LOOP=""
+
+          xz -T0 -zk "$IMAGE"
+          sha256sum "$IMAGE.xz" | tee "$IMAGE.xz.sha256"
+          mkdir -p output
+          mv "$IMAGE.xz" "$IMAGE.xz.sha256" output/
+
+      - name: Upload integrated image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: retropie-rk322x-integrated-image
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish integrated image release
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: 26.12.30-retropie-test
+          name: RetroPie RK322X - integrated image test
+          prerelease: true
+          files: |
+            output/*.img.xz
+            output/*.sha256
+          body: |
+            Imagen derivada de la base Armbian 26.11.12 (la imagen base original no se modifica).
+            Incluye RetroArch, el core libretro FCEUmm y EmulationStation ARMHF.
+            SSH habilitado. Inicio automático de EmulationStation desactivado hasta validar HDMI, GLES/KMS, mandos y audio.
+            Imagen experimental; la compatibilidad depende de la revisión concreta de la placa RK322X.
