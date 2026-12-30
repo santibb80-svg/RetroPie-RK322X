@@ -67,6 +67,18 @@ jobs:
           PY
           grep -n '_ENABLEEMUELEC\|guiSaveStateLoad' es-app/src/CloudSaves.cpp
 
+          # Close the pixel-perfect block omitted by the non-EmuELEC branch.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("emulationstation/es-app/src/guis/GuiMenu.cpp")
+          source = p.read_text()
+          marker = "\\n#endif\\n\\tif (systemData->isFeatureSupported(currentEmulator, currentCore, EmulatorFeatures::latency_reduction))"
+          if source.count(marker) != 1:
+              raise SystemExit("GuiMenu.cpp compatibility marker changed; refusing to patch")
+          source = source.replace(marker, "\\n\\t}\\n#endif\\n\\tif (systemData->isFeatureSupported(currentEmulator, currentCore, EmulatorFeatures::latency_reduction))", 1)
+          p.write_text(source)
+          PY
+
           echo "EMULATIONSTATION_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Configure CMake for ARMHF
