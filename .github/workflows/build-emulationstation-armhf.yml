@@ -35,19 +35,16 @@ jobs:
           cd emulationstation
           git submodule update --init --recursive
 
-          # Upstream declares the fallback ngettext as const char* with C++ linkage.
-          # Debian libintl declares char* with C linkage and noexcept.
+          # Match Debian's libintl declaration.
           sed -i 's/^const char\* ngettext(/extern "C" char* ngettext(/' es-core/src/LocaleES.h es-core/src/LocaleES.cpp
           sed -i 's/extern "C" char\* ngettext(\(.*\));/extern "C" char* ngettext(\1) noexcept;/' es-core/src/LocaleES.h
           sed -i 's/extern "C" char\* ngettext(\(.*\))/extern "C" char* ngettext(\1) noexcept/' es-core/src/LocaleES.cpp
           sed -i 's/return msgid_plural;/return const_cast<char*>(msgid_plural);/' es-core/src/LocaleES.cpp
           sed -i 's/return msgid;/return const_cast<char*>(msgid);/' es-core/src/LocaleES.cpp
-          grep -n 'ngettext\|const_cast<char' es-core/src/LocaleES.h es-core/src/LocaleES.cpp
           grep -q 'extern "C" char\* ngettext.*noexcept' es-core/src/LocaleES.h
           grep -q 'extern "C" char\* ngettext.*noexcept' es-core/src/LocaleES.cpp
 
           # Cloud-save integration belongs to the EmuELEC build only.
-          # Keep its entry point as a harmless stub in the standalone build.
           python3 - <<'PY'
           from pathlib import Path
           p = Path("es-app/src/CloudSaves.cpp")
@@ -70,12 +67,12 @@ jobs:
           # Close the pixel-perfect block omitted by the non-EmuELEC branch.
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("emulationstation/es-app/src/guis/GuiMenu.cpp")
+          p = Path("es-app/src/guis/GuiMenu.cpp")
           source = p.read_text()
-          marker = "\\n#endif\\n\\tif (systemData->isFeatureSupported(currentEmulator, currentCore, EmulatorFeatures::latency_reduction))"
+          marker = "\n#endif\n\tif (systemData->isFeatureSupported(currentEmulator, currentCore, EmulatorFeatures::latency_reduction))"
           if source.count(marker) != 1:
               raise SystemExit("GuiMenu.cpp compatibility marker changed; refusing to patch")
-          source = source.replace(marker, "\\n\\t}\\n#endif\\n\\tif (systemData->isFeatureSupported(currentEmulator, currentCore, EmulatorFeatures::latency_reduction))", 1)
+          source = source.replace(marker, "\n\t}\n#endif\n\tif (systemData->isFeatureSupported(currentEmulator, currentCore, EmulatorFeatures::latency_reduction))", 1)
           p.write_text(source)
           PY
 
